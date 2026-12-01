@@ -6,6 +6,9 @@ Viewers pick a household size and an income level (30%, 50%, 80% or 120% of AMI)
 
 Built by Build Upstream Solutions.
 
+- **Live map:** https://robertfholbrook-creator.github.io/New-York-AMI-Mapper/
+- **Update feed:** https://robertfholbrook-creator.github.io/New-York-AMI-Mapper/ny-ami-data.json
+
 ## How it stays current
 
 A GitHub Action checks HUD every Monday. When HUD publishes new limits, usually in April or May, the Action publishes them to a small data file on GitHub Pages. Every copy of the map loads that file when a viewer opens it, including copies hosted on other websites. The title year, map shading, color key, tables and source notes all update from it. Nobody has to edit or re-upload the map on a client's site.
