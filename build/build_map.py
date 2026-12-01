@@ -217,7 +217,12 @@ def validate(data, previous):
 
 
 def settings():
-    token = os.environ.get("HUD_TOKEN") or (ROOT / "hud_token.txt").read_text().strip()
+    # strip(): a token pasted into the GitHub secret can pick up a trailing space or line break.
+    token_file = ROOT / "hud_token.txt"
+    token = (os.environ.get("HUD_TOKEN") or "").strip() or (token_file.read_text().strip() if token_file.exists() else "")
+    if not token:
+        raise SystemExit("No HUD token. On GitHub, add the HUD_TOKEN repository secret (SETUP.md, step 2); "
+                         "on your own computer, put the token in hud_token.txt.")
     config = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
     return token, os.environ.get("DATA_URL") or config.get("data_url", "")
 
