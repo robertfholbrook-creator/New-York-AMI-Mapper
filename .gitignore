@@ -1,0 +1,8 @@
+# Never commit the HUD token. The GitHub Action reads it from the HUD_TOKEN repository secret.
+hud_token.txt
+
+# Local working files
+*.docx
+*.pdf
+__pycache__/
+.claude/

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Link Image</title>
+<!-- Draws the square link image for the map page. Open it through a local server from the project folder
+     (for example: python -m http.server, then http://localhost:8000/build/link-image.html) and use the
+     download link. It reads the current data from docs/ny-ami-data.json, so the shading matches the map. -->
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
+<style>
+  :root { --surface: #eee9df; --ink: #1b2632; }
+  body { margin: 0; padding: 16px; background: #d8d1c3; color: var(--ink); font-family: "Instrument Sans", Arial, sans-serif; }
+  canvas { display: block; width: min(100%, 600px); height: auto; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+  a { display: inline-block; margin-top: 12px; color: #a35139; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1200" height="1200"></canvas>
+<a id="dl" download="ny-ami-map-link.png" href="#">Download PNG (1200 × 1200)</a>
+<script>
+const C = {
+  surface: "#eee9df", ink: "#1b2632", muted: "#4a5664", accent: "#a35139", highlight: "#ffb162",
+  line: "#eee9df", hairline: "#c9c1b1",
+  seq: ["#ddd5c6", "#b3b4ae", "#87919a", "#586879", "#2c3b4d"],
+};
+const S = 1200;
+
+// Same legend classes as the map: 4-person household, 50% of AMI, breaks on whole $1,000s, no empty classes.
+function breaksFor(vals) {
+  vals = [...vals].sort((a, b) => a - b);
+  const uniq = [...new Set(vals)], n = uniq.length, K = 1000;
+  const cand = uniq.slice(1).map((v, i) => [Math.floor(v / K) * K, i + 1]).filter(([t], i) => t > uniq[i]);
+  const nb = Math.min(4, cand.length);
+  let layer = cand.map(([t, below]) => ({ cost: (below - n / (nb + 1)) ** 2, path: [t] }));
+  for (let k = 2; k <= nb; k++) {
+    let best = null;
+    layer = cand.map(([t, below], j) => {
+      const here = best && { cost: best.cost + (below - k * n / (nb + 1)) ** 2, path: [...best.path, t] };
+      if (layer[j] && (!best || layer[j].cost < best.cost)) best = layer[j];
+      return here;
+    });
+  }
+  return nb ? layer.filter(Boolean).sort((x, y) => x.cost - y.cost)[0].path : [];
+}
+
+async function draw() {
+  const [data, counties] = await Promise.all([
+    fetch("../docs/ny-ami-data.json").then(r => r.json()),
+    fetch("data/ny_counties_500k.json").then(r => r.json()),
+  ]);
+  await document.fonts.load("500 96px 'Instrument Sans'");
+  await document.fonts.load("600 26px 'Instrument Sans'");
+  await document.fonts.load("400 34px 'Instrument Sans'");
+
+  const areaByFips = {};
+  data.areas.forEach(a => a.counties.forEach(c => areaByFips[c.fips] = a));
+  const value = a => a.il50[3];
+  const breaks = breaksFor(data.areas.map(value));
+  const step = v => { let i = 0; while (i < breaks.length && v >= breaks[i]) i++; return Math.round(i * 4 / Math.max(1, breaks.length)); };
+
+  const ctx = document.getElementById("c").getContext("2d");
+  ctx.fillStyle = C.surface;
+  ctx.fillRect(0, 0, S, S);
+
+  // Web Mercator, fitted to a box. New York's empty corners (Lake Ontario at top left,
+  // Pennsylvania at bottom left) hold the title and the call to action.
+  const merc = ([lon, lat]) => [lon, -Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * 180 / Math.PI];
+  const pts = counties.features.flatMap(f => (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates).flat(1).flat(1)).map(merc);
+  const minX = Math.min(...pts.map(p => p[0])), maxX = Math.max(...pts.map(p => p[0]));
+  const minY = Math.min(...pts.map(p => p[1])), maxY = Math.max(...pts.map(p => p[1]));
+  const box = { x: 40, y: 200, w: 1088, h: 950 };
+  const k = Math.min(box.w / (maxX - minX), box.h / (maxY - minY));
+  const ox = box.x + box.w - (maxX - minX) * k, oy = box.y + (box.h - (maxY - minY) * k) / 2;
+  const proj = p => { const [x, y] = merc(p); return [ox + (x - minX) * k, oy + (y - minY) * k]; };
+  const pathOf = geom => {
+    const p = new Path2D();
+    (geom.type === "Polygon" ? [geom.coordinates] : geom.coordinates).forEach(poly => poly.forEach(ring => {
+      ring.forEach((pt, i) => { const [x, y] = proj(pt); i ? p.lineTo(x, y) : p.moveTo(x, y); });
+      p.closePath();
+    }));
+    return p;
+  };
+
+  ctx.lineJoin = "round";
+  counties.features.forEach(f => {
+    const a = areaByFips[f.properties.GEOID];
+    const p = pathOf(f.geometry);
+    ctx.fillStyle = C.seq[step(value(a))];
+    ctx.fill(p);
+    ctx.strokeStyle = C.line;
+    ctx.lineWidth = 2;
+    ctx.stroke(p);
+  });
+
+  // Title, matching the page: "Area median income, by place." with the highlighter swash.
+  const left = 72;
+  ctx.fillStyle = C.ink;
+  ctx.textBaseline = "alphabetic";
+  ctx.font = "500 92px 'Instrument Sans'";
+  ctx.letterSpacing = "-1.8px";
+  ctx.fillText("Area median", left, 160);
+  ctx.fillText("income,", left, 258);
+  const hl = "by place.", hlW = ctx.measureText(hl).width, hlY = 356;
+  const swash = new Path2D("M3 9 C40 4 90 7 140 5 S190 6 197 8 L198 31 C160 35 110 33 70 36 S15 34 2 33 Z");
+  ctx.save();
+  ctx.translate(left - 6, hlY - 44);
+  ctx.scale((hlW + 12) / 200, 58 / 40);
+  ctx.fillStyle = C.highlight;
+  ctx.fill(swash);
+  ctx.restore();
+  ctx.fillStyle = C.ink;
+  ctx.fillText(hl, left, hlY);
+
+  ctx.letterSpacing = "0px";
+  ctx.font = "400 34px 'Instrument Sans'";
+  ctx.fillStyle = C.muted;
+  ctx.fillText("HUD income limits across", left, 432);
+  ctx.fillText("New York State", left, 476);
+
+  // Call to action, styled like the page's outline button.
+  ctx.font = "600 26px 'Instrument Sans'";
+  ctx.letterSpacing = "4px";
+  const cta = "EXPLORE THE MAP  →", ctaW = ctx.measureText(cta).width;
+  const bx = left, by = 1052, bh = 76, bw = ctaW + 64;
+  ctx.fillStyle = C.ink;
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = C.surface;
+  ctx.fillText(cta, bx + 32, by + 48);
+
+  const url = document.getElementById("c").toDataURL("image/png");
+  document.getElementById("dl").href = url;
+  window.linkImageReady = true;
+}
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New York AMI Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* Build Upstream Solutions tokens */
+:root {
+  --surface: #eee9df; --surface-raised: #f5f2eb; --surface-sunken: #e3dccf;
+  --ink: #1b2632; --ink-muted: #4a5664; --accent: #a35139;
+  --primary: #2c3b4d; --on-primary: #eee9df;
+  --highlight: #ffb162; --on-highlight: #1b2632;
+  --hairline: #c9c1b1; --border-strong: #7d7466; --focus: #a35139;
+  --map-bg: #f5f2eb; --map-line: #f5f2eb; --map-select: #a35139;
+  --seq-1: #ddd5c6; --seq-2: #b3b4ae; --seq-3: #87919a; --seq-4: #586879; --seq-5: #2c3b4d;
+  --font-sans: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
+}
+:root[data-theme="dark"] {
+  --surface: #1b2632; --surface-raised: #2c3b4d; --surface-sunken: #151e28;
+  --ink: #eee9df; --ink-muted: #c9c1b1; --accent: #ffb162;
+  --primary: #ffb162; --on-primary: #1b2632;
+  --hairline: #3a4a5d; --border-strong: #8a96a3; --focus: #ffb162;
+  --map-bg: #151e28; --map-line: #151e28; --map-select: #ffb162;
+  --seq-1: #34465a; --seq-2: #56687a; --seq-3: #7f8d98; --seq-4: #b2b5b3; --seq-5: #e6dfd1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--surface); color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 24px; }
+.ami { max-width: 1200px; margin: 0 auto; padding: var(--space-6); }
+.eyebrow { display: inline-flex; align-items: center; gap: var(--space-3); margin: 0; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+.eyebrow::before { content: ""; width: 32px; border-top: 1px solid currentColor; opacity: .7; }
+h1 { margin: var(--space-3) 0 0; font-size: 44px; line-height: 1.1; font-weight: 500; letter-spacing: -.02em; max-width: 20ch; }
+.hl { color: var(--on-highlight); padding: 0 .1em; margin: 0 -.04em; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M3 9 C40 4 90 7 140 5 S190 6 197 8 L198 31 C160 35 110 33 70 36 S15 34 2 33 Z' fill='%23FFB162'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-size: 100% 52%; background-position: 0 92%; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+header h1 { margin-top: 0; }
+.lead { margin: var(--space-5) 0 0; font-size: 18px; line-height: 28px; color: var(--ink-muted); max-width: 62ch; }
+
+
+.controls { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-6); align-items: flex-end; margin-top: var(--space-6); padding-bottom: var(--space-5); border-bottom: 1px solid var(--hairline); }
+.field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.field-label { font-size: 10px; line-height: 14px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+select { font: inherit; font-size: 15px; color: var(--ink); background-color: transparent; border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; padding: 4px 24px 8px 0; appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 10px) 50%, calc(100% - 5px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+select option { color: #1b2632; }
+.field-county select { width: 240px; max-width: 100%; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); }
+.seg button { font: inherit; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ink); background: transparent; border: 0; padding: 9px 14px; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.seg button + button { border-left: 1px solid var(--border-strong); }
+.seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+button:focus-visible, select:focus-visible, .leaflet-interactive:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--space-6); margin-top: var(--space-5); align-items: start; }
+.map-wrap { position: relative; }
+#map { height: 600px; background: var(--map-bg); border: 1px solid var(--hairline); font-family: var(--font-sans); }
+.legend { margin-top: var(--space-3); }
+.legend-title { font-size: 13px; line-height: 20px; color: var(--ink-muted); margin: 0 0 var(--space-2); }
+.legend-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.legend-scale span { height: 12px; }
+.legend-key { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.legend-key svg { flex: none; }
+.legend-labels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin-top: var(--space-1); font-size: 12px; line-height: 16px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
+.panel { background: var(--surface-raised); border: 1px solid var(--hairline); padding: var(--space-5); min-height: 300px; }
+.panel h2 { margin: var(--space-2) 0 0; font-size: 30px; line-height: 1.2; font-weight: 500; letter-spacing: -.01em; }
+.panel .meta { margin: var(--space-2) 0 0; font-size: 13px; line-height: 20px; color: var(--ink-muted); }
+.figure { margin-top: var(--space-5); padding: var(--space-4) 0; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.figure-value { font-size: 44px; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.figure-label { margin-top: var(--space-2); font-size: 13px; line-height: 20px; color: var(--ink-muted); }
+.hpd-flag, .group-flag { margin-top: var(--space-5); padding: var(--space-4); background: var(--surface); border: 1px solid var(--hairline); font-size: 13px; line-height: 20px; }
+.hpd-flag p, .group-flag p { margin: var(--space-2) 0 var(--space-3); }
+.table-wrap { margin-top: var(--space-5); overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+caption { text-align: left; font-size: 13px; color: var(--ink-muted); padding-bottom: var(--space-2); }
+th, td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface-raised); }
+thead th { font-size: 10px; line-height: 14px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; vertical-align: bottom; border-bottom: 1px solid var(--border-strong); }
+thead th small { display: block; font-size: 10px; letter-spacing: .06em; font-weight: 500; color: var(--ink-muted); text-transform: none; }
+tbody th { font-weight: 500; }
+td.col-on, th.col-on { background: var(--surface); }
+tr.row-on td, tr.row-on th { background: var(--surface); font-weight: 600; }
+td.cell-on { background: var(--highlight) !important; color: var(--on-highlight); font-weight: 600; }
+.hh-short { display: none; }
+/* Phones: the HUD table's four levels fit without sideways scrolling. */
+@media (max-width: 480px) {
+  .hud-table { font-size: 12px; }
+  .hud-table th, .hud-table td { padding: 6px 4px; }
+  .hud-table thead th { white-space: normal; letter-spacing: .04em; }
+  .hud-table thead th small { letter-spacing: 0; }
+  .hud-table .hh-word { display: none; }
+  .hud-table .hh-short { display: inline; }
+}
+.status { margin-top: var(--space-4); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.note { margin-top: var(--space-3); font-size: 12px; line-height: 18px; color: var(--ink-muted); }
+.empty p { margin: var(--space-3) 0 0; color: var(--ink-muted); }
+.link-btn { font: inherit; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); background: transparent; border: 1px solid var(--border-strong); padding: 11px 18px; margin-top: var(--space-5); cursor: pointer; }
+.link-btn:hover { border-color: var(--ink); }
+.suggest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4) var(--space-6); margin-top: var(--space-6); padding: var(--space-5); border: 1px solid var(--hairline); background: var(--surface-raised); }
+.suggest h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; }
+.suggest p { margin: var(--space-2) 0 0; max-width: 62ch; color: var(--ink-muted); }
+.suggest p a { color: var(--accent); }
+.suggest .link-btn { margin-top: 0; text-decoration: none; white-space: nowrap; }
+.source { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--hairline); font-size: 12px; line-height: 18px; color: var(--ink-muted); }
+.source a { color: var(--accent); }
+.ai-ack { margin-top: var(--space-5); padding: var(--space-4); border: 1px solid var(--hairline); background: var(--surface-raised); font-size: 12px; line-height: 18px; color: var(--ink-muted); }
+.ai-ack h2 { margin: 0; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
+.ai-ack p { margin: var(--space-2) 0 0; max-width: 90ch; }
+.ai-ack strong { color: var(--ink); font-weight: 600; }
+
+/* Leaflet chrome in brand dress */
+.leaflet-container { font-family: var(--font-sans); }
+.leaflet-bar, .leaflet-bar a { border-radius: 0 !important; }
+.leaflet-bar a { background: var(--surface-raised); color: var(--ink); border-bottom-color: var(--hairline); }
+.leaflet-bar a.reset-view { display: flex; align-items: center; justify-content: center; }
+.leaflet-control-attribution { font-size: 10px; background: color-mix(in srgb, var(--surface-raised) 85%, transparent) !important; color: var(--ink-muted); }
+.leaflet-control-attribution a { color: var(--ink-muted); }
+.leaflet-tooltip.area-tip { background: var(--surface-raised); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 0; box-shadow: none; font-size: 13px; line-height: 18px; padding: 6px 10px; }
+.leaflet-tooltip.area-tip::before { display: none; }
+.area-tip b { font-weight: 600; }
+.area-tip span { font-variant-numeric: tabular-nums; }
+/* The marker point is the badge's right-middle edge, so the label sits west of NYC, clear of the map credits. */
+.nyc-badge { width: 0 !important; height: 0 !important; overflow: visible; }
+.nyc-badge span { position: absolute; right: 0; top: 0; transform: translateY(-50%); background: var(--surface-raised); border: 1px solid var(--accent); color: var(--ink); font-size: 10px; line-height: 14px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; padding: 4px 8px; white-space: nowrap; cursor: pointer; }
+
+@media (max-width: 900px) {
+  .ami { padding: var(--space-4); }
+  h1 { font-size: 32px; }
+  .lead { font-size: 15px; line-height: 24px; }
+  .body { grid-template-columns: minmax(0, 1fr); }
+  #map { height: 440px; }
+}
+</style>
+</head>
+<body>
+<main class="ami">
+  <header>
+    <h1>Area median income, <span class="hl">by place.</span></h1>
+    <p class="lead">This map shows HUD's <span data-year></span> income limits across New York State: the most a household can earn and still qualify for housing programs at each level of area median income (AMI). Pick a household size and income level to compare areas, and select an area to see its full table.</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Map settings">
+    <label class="field">
+      <span class="field-label">Household size</span>
+      <select id="hh"></select>
+    </label>
+    <div class="field">
+      <span class="field-label" id="lvl-label">Income level (% of AMI)</span>
+      <div class="seg" role="group" aria-labelledby="lvl-label" id="lvl">
+        <button type="button" data-pct="30">30%</button>
+        <button type="button" data-pct="50">50%</button>
+        <button type="button" data-pct="80">80%</button>
+        <button type="button" data-pct="120">120%</button>
+      </div>
+    </div>
+    <label class="field field-county">
+      <span class="field-label">Find a county</span>
+      <select id="county"><option value="">Choose a county</option></select>
+    </label>
+  </div>
+
+  <div class="body">
+    <div class="map-wrap">
+      <div id="map" role="region" aria-label="Map of HUD income limit areas in New York State"></div>
+      <div class="legend" aria-hidden="true">
+        <p class="legend-title" id="legend-title"></p>
+        <div class="legend-scale" id="legend-scale"></div>
+        <div class="legend-labels" id="legend-labels"></div>
+        <p class="legend-key">
+          <svg width="44" height="18" viewBox="0 0 44 18" aria-hidden="true">
+            <rect x="1.25" y="1.25" width="41.5" height="15.5" style="fill:var(--seq-4);stroke:var(--map-line)" stroke-width="2.5"/>
+            <line x1="22" y1="2.5" x2="22" y2="15.5" style="stroke:var(--map-line)" stroke-width="1" stroke-dasharray="2 3"/>
+          </svg>
+          <span>Solid outline: counties HUD combines into one area. Dotted lines mark the counties inside it.</span>
+        </p>
+      </div>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+
+  <section class="suggest" aria-labelledby="suggest-title">
+    <div>
+      <h2 id="suggest-title">Suggest an improvement</h2>
+      <p>Spotted something wrong, or have an idea that would make this map more useful? Send it to Build Upstream Solutions at <a href="mailto:rob@buildupstreamsolutions.com?subject=NY%20AMI%20map%20suggestion">rob@buildupstreamsolutions.com</a>.</p>
+    </div>
+    <a class="link-btn" href="mailto:rob@buildupstreamsolutions.com?subject=NY%20AMI%20map%20suggestion">Email a suggestion &rarr;</a>
+  </section>
+
+  <p class="source">
+    Income limits: U.S. Department of Housing and Urban Development, <a href="https://www.huduser.gov/portal/datasets/il.html" target="_blank" rel="noopener">HUD USER Income Limits</a>, updated automatically when HUD publishes new figures.
+    NYC extended range: calculated with the method used by NYC Housing Preservation and Development (<a href="https://www.nyc.gov/site/hpd/services-and-information/area-median-income.page" target="_blank" rel="noopener">HPD AMI</a>).
+    Fair Market Rent areas: <a href="https://www.huduser.gov/portal/datasets/fmr.html" target="_blank" rel="noopener">HUD USER Fair Market Rents</a>, <span data-fmr-year></span>.
+    Boundaries: U.S. Census Bureau cartographic boundaries. Program rules vary; confirm limits with the agency running a program.
+  </p>
+
+  <section class="ai-ack" aria-labelledby="ai-ack-title">
+    <h2 id="ai-ack-title">AI acknowledgment</h2>
+    <p>This map was built with help from AI tools. Its figures update automatically from HUD: each week, a script downloads HUD's latest income limits and runs basic checks, and no person reviews the figures before they appear here.</p>
+    <p><strong>Check the figures yourself before you rely on them.</strong> Compare them with HUD's published limits using the HUD links above. The 120% and NYC HPD figures are calculated from HUD's 50% limit; check those against HUD's 50% limit and HPD's published table.</p>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* Data: the page loads the latest figures from the update feed (DATA_URL), which a scheduled job refreshes from
+   HUD each week. If the feed can't be reached, it uses the copy saved in this file when it was built. */
+const SAVED_DATA = /*__AMI_DATA__*/null;
+const COUNTIES = /*__COUNTIES__*/null;
+const DATA_URL = "__DATA_URL__";
+const HAS_FEED = /^https?:\/\//.test(DATA_URL);
+const HPD_PCTS = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 165, 175];
+const HUD_LEVELS = { 30: { key: "il30", name: "Extremely low" }, 50: { key: "il50", name: "Very low" }, 80: { key: "il80", name: "Low" }, 120: { key: "il120", name: "Moderate" } };
+/* HUD doesn't publish a 120% limit. HUD derives other percentages from its 50% (very low-income) limit,
+   so 120% is 2.4 times that limit, the same figure NYC HPD uses. */
+const il120 = il50 => il50.map(v => Math.round(v * 12 / 5));
+
+const params = new URLSearchParams(location.search);
+if (params.get("theme") === "dark") document.documentElement.dataset.theme = "dark";
+
+/* The feed must cover every county on the map with complete limits, or the page keeps its saved copy. */
+function validData(d) {
+  const row = x => Array.isArray(x) && x.length === 8 && x.every(v => typeof v === "number" && v > 0);
+  const ok = x => x && row(x.il30) && row(x.il50) && row(x.il80) && x.mfi > 0 && Array.isArray(x.counties);
+  if (!d || !(+d.year > 2000) || !Array.isArray(d.areas) || !d.areas.every(a => ok(a) && (a.exceptions || []).every(ok))) return false;
+  const fips = new Set(d.areas.flatMap(a => a.counties.map(c => c.fips)));
+  return COUNTIES.features.every(f => fips.has(f.properties.fips));
+}
+async function loadData() {
+  if (HAS_FEED) {
+    try {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(DATA_URL, { signal: ctl.signal, cache: "no-cache" });
+      clearTimeout(timer);
+      if (!r.ok) throw new Error("feed returned " + r.status);
+      const d = await r.json();
+      if (!validData(d)) throw new Error("feed data incomplete");
+      if (+d.year >= +SAVED_DATA.year) return { data: d, source: "feed" };
+    } catch (e) { console.warn("Update feed unavailable, using the saved copy:", e.message); }
+  }
+  return { data: SAVED_DATA, source: "saved" };
+}
+loadData().then(main);
+
+function main({ data: AMI, source }) {
+const state = { hh: 4, pct: 50, selected: null, entry: null, view: "hud" };
+AMI.areas.forEach(a => [a, ...(a.exceptions || [])].forEach(x => x.il120 = il120(x.il50)));
+
+const areaByFips = Object.fromEntries(AMI.areas.flatMap(a => a.counties.map(c => [c.fips, a])));
+const fmt = n => "$" + Math.round(n).toLocaleString("en-US");
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function limitsFor(a) { return { year: AMI.year, name: a.name, mfi: a.mfi, il30: a.il30, il50: a.il50, il80: a.il80, il120: a.il120 }; }
+function metric(a) { return a[HUD_LEVELS[state.pct].key][state.hh - 1]; }
+
+/* HPD extended range: HUD 50% limit scaled to each percentage; sizes 9+ add 8% of the 4-person limit per person, rounded up to $50. */
+function hpdVli(il50, n) { return n <= 8 ? il50[n - 1] : Math.ceil(il50[3] * (1 + 0.08 * (n - 4)) / 50) * 50; }
+
+/* ---------- Map ---------- */
+const NY_BOUNDS = [[40.48, -79.8], [45.02, -71.85]];
+const map = L.map("map", { zoomSnap: 0.25, minZoom: 5, maxZoom: 11, attributionControl: true, scrollWheelZoom: false })
+  .fitBounds(NY_BOUNDS);
+const ResetControl = L.Control.extend({
+  options: { position: "topleft" },
+  onAdd() {
+    const bar = L.DomUtil.create("div", "leaflet-bar");
+    const a = L.DomUtil.create("a", "reset-view", bar);
+    a.href = "#"; a.title = "Show all of New York"; a.setAttribute("role", "button"); a.setAttribute("aria-label", "Show all of New York");
+    a.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+    L.DomEvent.on(a, "click", e => { L.DomEvent.preventDefault(e); L.DomEvent.stopPropagation(e); map.flyToBounds(NY_BOUNDS, { duration: .6 }); });
+    return bar;
+  },
+});
+map.addControl(new ResetControl());
+new ResizeObserver(() => { map.invalidateSize(); if (!state.selected) map.fitBounds(NY_BOUNDS); }).observe(document.getElementById("map"));
+map.attributionControl.setPrefix(false).addAttribution("Boundaries: U.S. Census Bureau · Data: HUD");
+map.on("focus click", () => map.scrollWheelZoom.enable());
+map.on("mouseout", () => map.scrollWheelZoom.disable());
+
+
+let breaks = [];
+function computeBreaks() {
+  const vals = AMI.areas.map(metric).sort((x, y) => x - y);
+  // Quantiles of distinct values: many non-metro counties share HUD's state floor, so plain quantiles leave empty classes.
+  const uniq = [...new Set(vals)];
+  // Every class edge sits on a whole $1,000 and each range starts where the last one ends.
+  // Candidate splits: a whole $1,000 that falls between two neighboring values, with the count of values below it.
+  const K = 1000, n = uniq.length;
+  const cand = uniq.slice(1).map((v, i) => [Math.floor(v / K) * K, i + 1]).filter(([t], i) => t > uniq[i]);
+  // Choose up to four splits closest to equal shares, in order (a small dynamic program). When HUD gives
+  // most areas the same limit there may be fewer splits, and the map shows fewer classes instead of empty ones.
+  const nb = Math.min(4, cand.length);
+  let layer = cand.map(([t, below]) => ({ cost: (below - n / (nb + 1)) ** 2, path: [t] }));
+  for (let k = 2; k <= nb; k++) {
+    let best = null;
+    layer = cand.map(([t, below], j) => {
+      const here = best && { cost: best.cost + (below - k * n / (nb + 1)) ** 2, path: [...best.path, t] };
+      if (layer[j] && (!best || layer[j].cost < best.cost)) best = layer[j];
+      return here;
+    });
+  }
+  breaks = nb ? layer.filter(Boolean).sort((x, y) => x.cost - y.cost)[0].path : [];
+  const lo = Math.floor(vals[0] / K) * K;
+  const hi = Math.max(Math.ceil(vals[vals.length - 1] / K) * K, (breaks[nb - 1] || lo) + K);
+  const edges = [lo, ...breaks, hi];
+  const cols = `repeat(${nb + 1}, 1fr)`;
+  const scale = document.getElementById("legend-scale"), labels = document.getElementById("legend-labels");
+  scale.style.gridTemplateColumns = labels.style.gridTemplateColumns = cols;
+  scale.innerHTML = edges.slice(1).map((_, i) => `<span style="background:var(--seq-${stepOf(i)})"></span>`).join("");
+  labels.innerHTML = edges.slice(1).map((b, i) => `<span>${fmtK(edges[i])}–${fmtK(b)}</span>`).join("");
+  document.getElementById("legend-title").textContent = `Income limit for a ${state.hh}-person household at ${state.pct}% of AMI (${state.pct === 120 ? "2.4 × HUD's 50% limit" : "HUD"}, FY${AMI.year})`;
+}
+const fmtK = v => "$" + v / 1000 + "k";
+function classOf(v) { let i = 0; while (i < breaks.length && v >= breaks[i]) i++; return i; }
+// Ramp step (1–5) for a class, spread across the full ramp when there are fewer than five classes.
+const stepOf = c => 1 + (breaks.length ? Math.round(c * 4 / breaks.length) : 0);
+
+const layersByArea = {};
+// Outer edges sit in their own pane above the counties, so hovered counties brought to the front never cover them.
+const edgeByArea = {};
+map.createPane("edges").style.zIndex = 450;
+map.getPane("edges").style.pointerEvents = "none";
+AMI.areas.filter(a => a.edge).forEach(a => {
+  edgeByArea[a.id] = L.geoJSON(a.edge, { pane: "edges", interactive: false, style: () => ({ color: css("--map-line"), weight: 2.5 }) }).addTo(map);
+});
+const countyLayer = L.geoJSON(COUNTIES, {
+  style: f => countyStyle(areaByFips[f.properties.fips]),
+  onEachFeature(f, layer) {
+    const a = areaByFips[f.properties.fips];
+    (layersByArea[a.id] ||= []).push(layer);
+    layer.on("click", () => selectArea(a, false, f.properties.fips));
+  },
+}).addTo(map);
+
+/* Hover: one shared pop-up, driven by whatever is under the pointer. Bringing a hovered county to the front
+   re-inserts its shape, which can swallow the browser's mouseout, so the pop-up doesn't rely on mouseout. */
+const areaByEl = new Map();
+const tip = L.tooltip({ className: "area-tip", direction: "top", offset: [0, -8] });
+let hovered = null;
+function showTip(a, latlng) {
+  if (!a) { map.closeTooltip(tip); return; }
+  tip.setContent(`<b>${esc(a.short)}</b><br><span>${fmt(metric(a))}</span> · ${state.hh}-person, ${state.pct}%`).setLatLng(latlng);
+  if (!map.hasLayer(tip)) map.openTooltip(tip);
+}
+function setHover(a, latlng) {
+  if (a !== hovered) { if (hovered) hoverArea(hovered, false); hovered = a; if (a) hoverArea(a, true); }
+  showTip(a, latlng);
+}
+const mapEl = map.getContainer();
+mapEl.addEventListener("mousemove", e => setHover(areaByEl.get(e.target) || null, map.mouseEventToLatLng(e)));
+mapEl.addEventListener("mouseleave", () => setHover(null));
+
+countyLayer.eachLayer(l => {
+  const el = l.getElement && l.getElement(), a = areaByFips[l.feature.properties.fips];
+  const county = a.counties.find(c => c.fips === l.feature.properties.fips);
+  if (!el) return;
+  el.setAttribute("tabindex", "0");
+  el.setAttribute("role", "button");
+  el.setAttribute("aria-label", `${county ? county.name : "County"}, ${a.short}`);
+  el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectArea(a, false, l.feature.properties.fips); } });
+  areaByEl.set(el, a);
+  // Keyboard users get the same pop-up while a county has focus. Only the pop-up: the hover outline
+  // moves the shape to the front, and moving a focused element drops its focus.
+  el.addEventListener("focus", () => { if (el.matches(":focus-visible")) showTip(a, l.getCenter()); });
+  el.addEventListener("blur", () => { if (!hovered) showTip(null); });
+});
+
+/* Counties HUD combines into one area: dotted lines between them, and a solid outer edge (below). */
+function countyStyle(a, hover) {
+  const sel = state.selected === a, inner = a.edge && !sel && !hover;
+  return { fillColor: css("--seq-" + stepOf(classOf(metric(a)))), fillOpacity: 1,
+    color: sel ? css("--map-select") : hover ? css("--ink") : css("--map-line"), weight: sel ? 3 : hover ? 2 : 1,
+    dashArray: inner ? "2 3" : null, opacity: inner ? .8 : 1 };
+}
+function restyleArea(a, hover) {
+  (layersByArea[a.id] || []).forEach(l => { l.setStyle(countyStyle(a, hover)); if (hover || state.selected === a) l.bringToFront(); });
+  // The hover and selection outlines replace the outer edge while they show.
+  if (edgeByArea[a.id]) edgeByArea[a.id].setStyle({ opacity: hover || state.selected === a ? 0 : 1 });
+}
+function hoverArea(a, on) { restyleArea(a, on); if (!on && state.selected) restyleArea(state.selected); }
+function restyleAll() { AMI.areas.forEach(a => restyleArea(a)); if (state.selected) restyleArea(state.selected); }
+
+/* NYC flag: HPD publishes an extended range here. */
+const nyc = AMI.areas.find(a => a.isNYC);
+if (nyc) {
+  L.marker([40.75, -74.3], { icon: L.divIcon({ className: "nyc-badge", html: "<span>NYC · HPD range</span>", iconSize: null }), keyboard: true, title: "New York City: HPD extended AMI range" })
+    .on("click", () => { selectArea(nyc); }).addTo(map);
+}
+/* ---------- Panel ---------- */
+const panel = document.getElementById("panel");
+function renderEmpty() {
+  panel.innerHTML = `<div class="empty"><p class="eyebrow">Area detail</p><h2>Select an area</h2>
+    <p>The map shows New York's ${AMI.areas.length} HUD areas. Metro areas group several counties; other counties stand alone.</p>
+    ${nyc ? `<button type="button" class="link-btn" id="go-nyc">Show New York City ⟶</button>` : ""}</div>`;
+  const b = document.getElementById("go-nyc"); if (b) b.onclick = () => selectArea(nyc, true);
+}
+
+function renderPanel() {
+  const a = state.selected;
+  if (!a) return renderEmpty();
+  // The county a viewer came in through decides the extras: HPD's range (five boroughs only), and any county
+  // HUD also publishes separate limits for (Westchester, Rockland).
+  const exc = (a.exceptions || []).find(e => e.counties.some(c => c.fips === state.entry));
+  const excName = exc ? exc.counties.map(c => c.name).join(", ") : "";
+  const excDiffers = exc && ["il30", "il50", "il80"].some(k => limitsFor(exc)[k].join() !== limitsFor(a)[k].join());
+  const hpdOK = a.isNYC && (!state.entry || (a.hpdCounties || []).includes(state.entry));
+  const view = state.view === "hpd" && hpdOK ? "hpd" : state.view === "exc" && excDiffers ? "exc" : "hud";
+  const src = view === "exc" ? exc : a, L8 = limitsFor(src);
+  const hpd = view === "hpd";
+  const entryName = state.entry ? a.counties.find(c => c.fips === state.entry)?.name : "";
+  const value = hpd ? hpdVli(L8.il50, state.hh) * state.pct / 50 : L8[HUD_LEVELS[state.pct].key][state.hh - 1];
+  const countyNames = a.counties.map(c => c.name.replace(" County", "")).join(", ");
+  const status = source === "feed" ? `HUD FY${esc(AMI.year)} figures. Last checked with HUD ${esc(AMI.checked || AMI.updated)}.`
+    : `HUD FY${esc(AMI.year)} figures from this page's saved copy (${esc(AMI.updated)})${HAS_FEED ? "; the update service couldn't be reached just now" : ""}.`;
+  const adjusted = Math.abs(L8.il50[3] - L8.mfi / 2) / (L8.mfi / 2) > 0.05;
+
+  panel.innerHTML = `
+    <p class="eyebrow">${esc(a.kind)}</p>
+    <h2>${esc(a.short)}</h2>
+    <p class="meta">${a.counties.length > 1 ? "Counties: " : "County: "}${esc(countyNames)}</p>
+    <div class="figure">
+      <div class="figure-value">${fmt(value)}</div>
+      <div class="figure-label">Maximum income for a ${state.hh}-person household at ${state.pct}% of AMI${hpd ? " (HPD)" : view === "exc" ? ` (HUD, ${esc(excName)} limits)` : state.pct === 120 ? " (calculated from HUD's 50% limit)" : " (HUD)"}</div>
+    </div>
+    ${exc ? `<div class="group-flag">
+      <p class="eyebrow">${esc(excName)}</p>
+      <p>${esc(a.note || "")} ${excDiffers ? `${esc(excName)}'s own limits differ from the area's at some levels.` : `This year ${esc(excName)}'s own limits match the area's.`}</p>
+      ${excDiffers ? `<div class="seg" role="group" aria-label="Table source">
+        <button type="button" data-view="hud" aria-pressed="${view === "hud"}">Area limits</button>
+        <button type="button" data-view="exc" aria-pressed="${view === "exc"}">${esc(excName.replace(" County", ""))} limits</button>
+      </div>` : ""}</div>` : ""}
+    ${hpdOK ? `<div class="hpd-flag">
+      <p class="eyebrow">NYC extended range</p>
+      <p>NYC HPD uses this same HUD area and extends its limits to a wider range, 20% to 175% of AMI for households of 1 to 12. The extended range applies to HPD projects, which are in the five boroughs.</p>
+      <div class="seg" role="group" aria-label="Table source">
+        <button type="button" data-view="hud" aria-pressed="${!hpd}">HUD official</button>
+        <button type="button" data-view="hpd" aria-pressed="${hpd}">NYC HPD range</button>
+      </div></div>` : a.isNYC ? `<p class="note">NYC HPD's extended range applies to HPD projects in the five boroughs, so it isn't shown for ${esc(entryName)}.</p>` : ""}
+    <div class="table-wrap">${hpd ? hpdTable(L8) : hudTable(L8)}</div>
+    ${hpd ? "" : `<p class="note">HUD publishes 30%, 50% and 80% limits. The 120% column is 2.4 times HUD's 50% limit, the way HUD scales its limits to other percentages and the figure NYC HPD uses.</p>`}
+    <p class="note">HUD median family income: ${fmt(L8.mfi)}.${adjusted ? " HUD adjusts this area's limits (for example for high housing costs), so they don't scale directly from the median." : ""}</p>
+    <p class="status">${status}</p>`;
+
+  panel.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { state.view = b.dataset.view; renderPanel(); });
+}
+function hudTable(L8) {
+  const cols = [30, 50, 80, 120];
+  const head = cols.map(p => `<th scope="col" class="${p === state.pct ? "col-on" : ""}">${p}% AMI<small>${HUD_LEVELS[p].name}</small></th>`).join("");
+  const rows = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `<tr class="${n === state.hh ? "row-on" : ""}"><th scope="row">${n}<span class="hh-word"> ${n === 1 ? "person" : "people"}</span></th>${cols.map(p =>
+    `<td class="${p === state.pct ? "col-on" : ""}${p === state.pct && n === state.hh ? " cell-on" : ""}">${fmt(L8[HUD_LEVELS[p].key][n - 1])}</td>`).join("")}</tr>`).join("");
+  return `<table class="hud-table"><caption>HUD income limits by household size, FY${esc(L8.year)}</caption><thead><tr><th scope="col"><span class="hh-word">Household</span><span class="hh-short">People</span></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+function hpdTable(L8) {
+  const head = HPD_PCTS.map(p => `<th scope="col" class="${p === state.pct ? "col-on" : ""}">${p}%</th>`).join("");
+  const rows = Array.from({ length: 12 }, (_, i) => i + 1).map(n => {
+    const v = hpdVli(L8.il50, n);
+    return `<tr class="${n === state.hh ? "row-on" : ""}"><th scope="row">${n}</th>${HPD_PCTS.map(p =>
+      `<td class="${p === state.pct ? "col-on" : ""}${p === state.pct && n === state.hh ? " cell-on" : ""}">${fmt(v * p / 50)}</td>`).join("")}</tr>`;
+  }).join("");
+  return `<table><caption>NYC HPD income limits by household size, ${esc(L8.year)} (calculated from HUD's 50% limit)</caption><thead><tr><th scope="col">Household</th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/* fips: the county the viewer picked, if any (the map, keyboard or the county list). */
+function selectArea(a, zoom, fips) {
+  const prev = state.selected;
+  state.selected = a;
+  state.entry = fips || null;
+  if (state.view === "exc") state.view = "hud";  // a county's own limits are opt-in on each visit
+  if (prev && prev !== a) restyleArea(prev);
+  restyleArea(a);
+  if (zoom) map.flyToBounds(L.featureGroup(layersByArea[a.id]).getBounds(), { padding: [30, 30], maxZoom: 10, duration: .6 });
+  renderPanel();
+}
+
+/* ---------- Controls ---------- */
+const hhSel = document.getElementById("hh");
+hhSel.innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}"${n === state.hh ? " selected" : ""}>${n} ${n === 1 ? "person" : "people"}</option>`).join("");
+hhSel.onchange = () => { state.hh = +hhSel.value; update(); };
+const lvlBtns = document.querySelectorAll("#lvl button");
+lvlBtns.forEach(b => b.onclick = () => { state.pct = +b.dataset.pct; update(); });
+const countySel = document.getElementById("county");
+const areaByCounty = {};
+AMI.areas.flatMap(a => a.counties.map(c => ({ ...c, a }))).sort((x, y) => x.name.localeCompare(y.name))
+  .forEach(c => { areaByCounty[c.fips] = c.a; countySel.add(new Option(c.name, c.fips)); });
+countySel.onchange = () => { if (countySel.value) selectArea(areaByCounty[countySel.value], true, countySel.value); };
+
+function update() {
+  lvlBtns.forEach(b => b.setAttribute("aria-pressed", +b.dataset.pct === state.pct));
+  computeBreaks();
+  restyleAll();
+  renderPanel();
+}
+
+document.querySelectorAll("[data-year]").forEach(el => el.textContent = "FY" + AMI.year);
+document.querySelectorAll("[data-fmr-year]").forEach(el => el.textContent = AMI.fmrYear ? "FY" + AMI.fmrYear : "");
+update();
+}
+</script>
+</body>
+</html>
